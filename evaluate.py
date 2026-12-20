@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 from statistics import median, quantiles
+from quality_audit import assess
 from time import perf_counter
 
 import httpx
@@ -29,6 +30,9 @@ async def run_questions(client, questions, strategy, repetitions):
                 "id": question["id"], "question": question["question"], "mode": request["mode"],
                 "search_path": output.get("search_path"), "grounding_status": output.get("grounding_status"),
                 "attempt": attempt, "status": output.get("status", "error"), "answer": output.get("answer", ""),
+                "short_answer": output.get("short_answer", ""),
+                "detailed_answer": output.get("detailed_answer", ""),
+                "evidence_diagnostic": output.get("evidence_diagnostic"),
                 "sources": output.get("sources", []), "retrieved": output.get("retrieved", []),
                 "external_source": output.get("external_source"), "answer_engine": output.get("answer_engine"),
                 "latency_ms": round(1000 * (perf_counter() - start), 1),
@@ -112,6 +116,8 @@ async def main():
         for strategy in strategies:
             rows = await run_questions(client, questions, strategy, args.repeat)
             summaries[strategy] = summarize(rows)
+            (args.output / f"quality_{strategy}.json").write_text(
+                json.dumps(assess(questions, rows), ensure_ascii=False, indent=2), encoding="utf8")
             with (args.output / f"{strategy}.jsonl").open("w", encoding="utf-8") as stream:
                 for row in rows:
                     stream.write(json.dumps(row, ensure_ascii=False) + "\n")

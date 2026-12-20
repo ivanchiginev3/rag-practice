@@ -1,0 +1,18 @@
+{
+  "primary_model": {
+    "name": "qwen3:8b",
+    "runtime": "Ollama / OpenAI-compatible API",
+    "artifact_digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "note": "Measured Ollama artifact. OpenAI-compatible generator remains configurable."
+  },
+  "cpu_selector": {
+    "name": "Qwen/Qwen2.5-0.5B-Instruct",
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "runtime": "transformers on CPU"
+  },
+  "embeddings": {
+    "name": "bge-m3:latest",
+    "artifact_digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+    "dimensions": 1024
+  }
+}
