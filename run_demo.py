@@ -11,7 +11,8 @@ import httpx
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
-URL = "http://127.0.0.1:8000"
+PORT = os.getenv("DEMO_PORT", "8000")
+URL = f"http://127.0.0.1:{PORT}"
 OLLAMA = "http://127.0.0.1:11434"
 
 
@@ -29,14 +30,15 @@ def wait_ready(client, url, seconds, process=None):
 
 def verify(data):
     if (data.get("corpus") != "Dataset_C" or data.get("documents_indexed") != 8
-            or not data.get("index_ready") or data.get("model") != "qwen3:8b"):
-        raise RuntimeError("Проверьте порт 8000. Для показа нужны Dataset C, 8 файлов и qwen3:8b.")
+            or data.get("tfidf_threshold") != 0.13 or not data.get("index_ready") or data.get("model") != "qwen3:8b"):
+        raise RuntimeError(f"Проверьте порт {PORT}. Для показа нужны Dataset C, 8 файлов и qwen3:8b.")
 
 
 def main():
     os.chdir(ROOT)
     load_dotenv(ROOT / ".env")
-    if not (ROOT / "Dataset_C/documents").is_dir():
+    corpus = Path(os.getenv("DEMO_DATA_DIR", str(ROOT / "Dataset_C/documents")))
+    if not corpus.is_dir():
         raise RuntimeError("Распакуйте Dataset_C рядом с run_demo.py.")
     with httpx.Client(trust_env=False, timeout=5) as client:
         try:
@@ -57,14 +59,14 @@ def main():
             verify(response.raise_for_status().json())
             webbrowser.open(URL)
             return
-        env = dict(os.environ, HOST="127.0.0.1", PORT="8000",
-                   DATA_DIR="./Dataset_C/documents", INDEX_DIR="./index/C",
+        env = dict(os.environ, HOST="127.0.0.1", PORT=PORT,
+                   DATA_DIR=str(corpus), INDEX_DIR="./index/C",
                    LLM_BASE_URL=OLLAMA + "/v1", LLM_MODEL="qwen3:8b",
                    LLM_API_KEY="", LLM_REASONING_EFFORT="none")
         proc = subprocess.Popen([sys.executable, "app.py"], env=env)
         try:
             wait_ready(client, URL + "/health", 60, proc)
-            client.post(URL + "/index", json={}, timeout=60).raise_for_status()
+            client.post(URL + "/index", json={}, timeout=300).raise_for_status()
             verify(client.get(URL + "/health").raise_for_status().json())
             print("Сервис готов. Для остановки нажмите Ctrl+C.", URL, flush=True)
             webbrowser.open(URL)

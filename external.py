@@ -116,6 +116,18 @@ async def lookup(client: httpx.AsyncClient, base_url: str, term: str) -> list[Ch
     return chunks
 
 
+async def resilient_lookup(client, base_url, term):
+    """One retry for transient GET failures inside the shared external deadline."""
+    try:
+        return await lookup(client, base_url, term)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code not in (500, 502, 503, 504) or "retry-after" in exc.response.headers:
+            raise
+    except (httpx.NetworkError, httpx.RemoteProtocolError):
+        pass
+    return await lookup(client, base_url, term)
+
+
 async def search_external(
     query: tuple[str, ...], base_url: str, timeout: float,
     transport: httpx.AsyncBaseTransport | None = None,
@@ -126,7 +138,7 @@ async def search_external(
         async with asyncio.timeout(min(timeout, 5.0)):
             async with httpx.AsyncClient(timeout=timeout, transport=transport,
                                          headers={"User-Agent": user_agent() if urlsplit(base_url).hostname == "ru.wikipedia.org" else "RAGPractice/2.0"}) as client:
-                results = await asyncio.gather(*(lookup(client, base_url, term) for term in query[:2]),
+                results = await asyncio.gather(*(resilient_lookup(client, base_url, term) for term in query[:2]),
                                                return_exceptions=True)
                 articles = {}
                 for group in results:

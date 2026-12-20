@@ -99,6 +99,8 @@ function showHealth(data) {
     ['Индекс', ready ? 'Готов' : 'Требуется сборка'],
     ['Документов', qty], ['Фрагментов', data.chunks_indexed],
     ['Модель', data.model || 'Режим выдержек'],
+    ['Индекс BGE-M3', ({ready:'Готов', unavailable:'Недоступен', disabled:'Выключен',
+      reindex_required:'Нужна переиндексация', not_indexed:'Нет индекса'})[data.embedding_status] || '—'],
     ['Википедия', data.external_enabled ? 'Включена' : 'Отключена']
   ]) details.append(node('dt', name), node('dd', value));
   if (!data.external_enabled) mode.value = 'local_only';
@@ -218,7 +220,15 @@ function result(data, seconds) {
   el('total').textContent = data.retrieved.length;
   el('ranking').open = false;
   el('ranking').hidden = !data.retrieved.length;
+  const path = {
+    tfidf:'Поиск по документам с TF-IDF.',
+    tfidf_fallback:'Дополнительный поиск недоступен. Сохранён результат TF-IDF.',
+    tfidf_retained:'Повторный поиск не подтвердил все нужные источники. Сохранён результат TF-IDF.',
+    bge_retry:'После первого отказа использован повторный поиск с TF-IDF и BGE-M3.',
+    bge_split:'Вопрос разделён на две части. TF-IDF и BGE-M3 нашли отдельный источник для каждой.'
+  };
   el('hits').replaceChildren(...data.retrieved.map((item,i) => citation(item,i,true)));
+  if (path[data.search_path]) el('hits').prepend(node('p', path[data.search_path]));
   el('result').hidden = false;
 }
 

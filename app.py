@@ -16,6 +16,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from documents import Chunk
+from embeddings import BGE, MODEL, REVISION
+from hybrid import MIN_TFIDF, propose
 from external import WIKIPEDIA_URL, public_query, search_external
 from generation import NO_EVIDENCE, extract_answer, generate
 from retrieval import Match, SearchIndex, Strategy
@@ -35,6 +37,8 @@ class Settings:
     llm_base_url: str = ""
     llm_model: str = ""
     llm_api_key: str = ""
+    embeddings_enabled: bool = False
+    models_dir: Path | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -47,6 +51,8 @@ class Settings:
             llm_base_url=os.getenv("LLM_BASE_URL", ""),
             llm_model=os.getenv("LLM_MODEL", ""),
             llm_api_key=os.getenv("LLM_API_KEY", ""),
+            embeddings_enabled=os.getenv("EMBEDDINGS_ENABLED", "true").lower() in {"true", "1"},
+            models_dir=Path(os.environ["MODELS_DIR"]).expanduser() if os.getenv("MODELS_DIR") else None,
         )
 
 
@@ -87,21 +93,41 @@ def model_context(local: list[Match], external: list[Chunk], budget: int = 3700)
     return chosen + external
 
 
+def ranked_sources(matches):
+    return [{**source(m.chunk), "rank": rank, "score": round(m.score, 6)}
+            for rank, m in enumerate(matches, 1)]
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     llm_transport: httpx.AsyncBaseTransport | None = None,
     external_transport: httpx.AsyncBaseTransport | None = None,
+    embedding_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     use_model = bool(settings.llm_base_url and settings.llm_model)
     local_model = urlsplit(settings.llm_base_url).hostname in {"127.0.0.1", "localhost", "::1"}
     generator_name = "llm" if use_model else "extractive"
 
+    embedder = BGE(settings.models_dir, embedding_transport) if settings.embeddings_enabled and use_model else None
+
+    async def prepare(snapshot, *, rebuild, budget):
+        if snapshot is not None and embedder:
+            snapshot.vectors, snapshot.embedding_status = await embedder.prepare(
+                snapshot, settings.index_dir, rebuild=rebuild, budget=budget
+            )
+        return snapshot
+
+    async def complete(question, context):
+        return await generate(question, context, settings.llm_base_url, settings.llm_model,
+                              settings.llm_api_key, llm_transport)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         try:
-            app.state.index = await asyncio.to_thread(SearchIndex.load, settings.data_dir, settings.index_dir)
+            snapshot = await asyncio.to_thread(SearchIndex.load, settings.data_dir, settings.index_dir)
+            app.state.index = await prepare(snapshot, rebuild=False, budget=6)
         except (ValueError, OSError, KeyError, TypeError) as exc:
             log.warning("Индекс не загружен. Выполните POST /index: %s", type(exc).__name__)
         yield
@@ -125,6 +151,10 @@ def create_app(
             "chunks_indexed": len(snapshot.chunks) if snapshot else 0,
             "corpus": snapshot.directory.parent.name if snapshot and snapshot.directory.name == "documents" else "",
             "model": settings.llm_model if use_model else "",
+            "embedding_model": MODEL if embedder else "",
+            "embedding_revision": REVISION if embedder else "",
+            "embedding_status": snapshot.embedding_status if snapshot else "not_indexed",
+            "tfidf_threshold": MIN_TFIDF,
             "external_enabled": settings.external_enabled,
             "answer_engine": generator_name,
         }
@@ -142,18 +172,22 @@ def create_app(
             except OSError as exc:
                 log.warning("Индекс не сохранён: %s", type(exc).__name__)
                 raise HTTPException(503, "Не удалось сохранить индекс.") from exc
-            app.state.index = snapshot
+            remaining = max(0, 275 - (perf_counter() - start))
+            app.state.index = await prepare(snapshot, rebuild=True, budget=min(230, remaining))
         return {
             "status": "ok",
             "documents_indexed": snapshot.document_count,
             "chunks_indexed": len(snapshot.chunks),
             "elapsed_sec": round(perf_counter() - start, 3),
             "errors": snapshot.errors,
+            "embedding_status": snapshot.embedding_status,
         }
 
     @app.post("/ask")
     async def ask(request: AskRequest):
+        started = perf_counter()
         result = {
+            "search_path": "tfidf",
             "answer": "",
             "sources": [],
             "retrieved": [],
@@ -168,10 +202,10 @@ def create_app(
             )
         try:
             retrieved, matches = await asyncio.to_thread(snapshot.search, request.question, request.top_k, request.strategy)
-            result["retrieved"] = [
-                {**source(match.chunk), "rank": rank, "score": round(match.score, 6)}
-                for rank, match in enumerate(retrieved, 1)
-            ]
+            result["retrieved"] = ranked_sources(retrieved)
+            eligible = embedder and request.strategy == "final" and request.mode == "local_only"
+            if eligible and snapshot.vectors is None:
+                result["search_path"] = "tfidf_fallback"
             external = []
             query = public_query(request.question) if settings.external_enabled and request.mode == "local_plus_external" else None
             if settings.external_enabled and request.mode == "local_plus_external" and not query:
@@ -186,7 +220,7 @@ def create_app(
                 external = [shorten(chunk, 1300) for chunk in external]
             # Do not dilute public facts with unrelated local matches.
             # Keep the complete ranking for inspection and evaluation.
-            weak = max((m.score for m in retrieved), default=0) < 0.13
+            weak = max((m.score for m in retrieved), default=0) < MIN_TFIDF
             if external and weak:
                 matches = []
             context = model_context(matches, external, 7600)
@@ -194,9 +228,31 @@ def create_app(
             if not context or (use_model and not external and (not matches or weak)):
                 return {**result, "status": "insufficient_evidence", "answer": NO_EVIDENCE}
             if use_model:
-                answer = await generate(
-                    request.question, context, settings.llm_base_url, settings.llm_model, settings.llm_api_key, llm_transport
-                )
+                answer = await complete(request.question, context)
+                if eligible and snapshot.vectors is not None:
+                    # Keep first-pass evidence intact until a complete, validated replacement exists.
+                    cited_docs = {by_id[key].doc_id for key in answer.chunk_ids}
+                    remaining = 55 - (perf_counter() - started)
+                    try:
+                        async with asyncio.timeout(min(remaining, 15)):
+                            candidate = await propose(embedder, snapshot, snapshot.vectors, request.question,
+                                                      request.top_k, retrieved, answer, cited_docs)
+                            if candidate:
+                                extra = model_context(candidate.context, [], 7600)
+                                extra_ids = {c.chunk_id: c for c in extra}
+                                if candidate.required <= {c.doc_id for c in extra}:
+                                    retry = await complete(request.question, extra)
+                                    docs = {extra_ids[key].doc_id for key in retry.chunk_ids}
+                                    if retry.status == "answered" and docs == candidate.required:
+                                        result["retrieved"] = ranked_sources(candidate.hits)
+                                        result["search_path"] = "bge_" + candidate.mode
+                                        answer, by_id = retry, extra_ids
+                                    else:
+                                        result["search_path"] = "tfidf_retained"
+                    except Exception as exc:
+                        log.warning("Optional retrieval failed (%s), keeping TF-IDF", type(exc).__name__)
+                        result["search_path"] = "tfidf_fallback"
+                result["grounding_status"] = answer.grounding_status
             else:
                 answer = extract_answer(
                     sorted((Match(by_id[m.chunk.chunk_id], m.score) for m in matches if m.chunk.chunk_id in by_id),

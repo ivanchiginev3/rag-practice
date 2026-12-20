@@ -1,4 +1,5 @@
 import argparse
+from collections import Counter
 import asyncio
 import json
 from pathlib import Path
@@ -26,6 +27,7 @@ async def run_questions(client, questions, strategy, repetitions):
                 output = {"status": "error", "error_message": type(exc).__name__}
             rows.append({
                 "id": question["id"], "question": question["question"], "mode": request["mode"],
+                "search_path": output.get("search_path"), "grounding_status": output.get("grounding_status"),
                 "attempt": attempt, "status": output.get("status", "error"), "answer": output.get("answer", ""),
                 "sources": output.get("sources", []), "retrieved": output.get("retrieved", []),
                 "external_source": output.get("external_source"), "answer_engine": output.get("answer_engine"),
@@ -38,6 +40,12 @@ async def run_questions(client, questions, strategy, repetitions):
 
 def summarize(rows):
     annotated = [row for row in rows if row["expected_doc_ids"]]
+    local = [r for r in annotated if r.get("mode", "local_only") == "local_only"]
+    exact = sum(
+        r["status"] == "answered" and set(r["expected_doc_ids"]) == {
+            s["doc_id"] for s in r["sources"] if s["source_type"] == "local"
+        } for r in local
+    )
     ranks = []
     for row in annotated:
         expected = set(row["expected_doc_ids"])
@@ -68,6 +76,9 @@ def summarize(rows):
         "refusal_precision": proportion(true, len(predicted)),
         "refusal_recall": proportion(true, len(refusals)),
         "refusal_f1": proportion(2 * true, len(predicted) + len(refusals)),
+        "exact_sources_local": exact, "labeled_local": len(local),
+        "search_paths": dict(Counter(row.get("search_path") or "unknown" for row in rows)),
+        "max_ms": max(latency),
         "errors": sum(row["status"] == "error" for row in rows),
         "external_used": sum(bool((row["external_source"] or {}).get("used")) for row in rows),
         "repeated_groups": len(groups),

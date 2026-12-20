@@ -67,6 +67,17 @@ class ExternalTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result, status)
             self.assertFalse(chunks)
 
+    async def test_transient_failure(self):
+        calls = []
+        def handler(request):
+            calls.append(request.url)
+            if len(calls) == 1:
+                return httpx.Response(502)
+            return httpx.Response(200, json={"batchcomplete": True})
+        status, _ = await search_external(("RAG",), WIKIPEDIA_URL, 1, httpx.MockTransport(handler))
+        self.assertEqual((status, len(calls)), ("ok", 2))
+        self.assertEqual(calls[0], calls[1])
+
     async def test_unsupported_date(self):
         evidence = Chunk("d1", "D", "п. 1", "Документ подписан 27 июля 2006 года.")
 

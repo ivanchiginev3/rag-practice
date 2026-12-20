@@ -1,5 +1,6 @@
 """Local regression checks for the optional C exercise. Run with Ollama online."""
 import asyncio
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from app import Settings, create_app
 
 
 async def check():
-    base = replace(Settings.from_env(), data_dir=Path("Dataset_C/documents"), index_dir=Path("index/C"))
+    base = replace(Settings.from_env(), data_dir=Path(os.getenv("DEMO_DATA_DIR", "Dataset_C/documents")),
+                   index_dir=Path("index/C"))
     assert base.llm_base_url.startswith("http://127.0.0.1:") and base.llm_model
     for enabled, url in [(False, base.external_base_url), (True, "http://127.0.0.1:1"), (True, base.external_base_url)]:
         service = create_app(replace(base, external_enabled=enabled, external_base_url=url))

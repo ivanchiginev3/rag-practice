@@ -7,15 +7,22 @@
     "hit_rate_at_5": 1.0,
     "recall_at_5": 1.0,
     "mrr_at_5": 0.93,
-    "status_accuracy": 1.0,
-    "refusal_precision": 1.0,
+    "status_accuracy": 0.9667,
+    "refusal_precision": 0.8333,
     "refusal_recall": 1.0,
-    "refusal_f1": 1.0,
+    "refusal_f1": 0.9091,
+    "exact_sources_local": 21,
+    "labeled_local": 22,
+    "search_paths": {
+      "tfidf": 28,
+      "tfidf_retained": 2
+    },
+    "max_ms": 6676.1,
     "errors": 0,
-    "external_used": 3,
+    "external_used": 2,
     "repeated_groups": 0,
     "stable_exact_groups": 0,
-    "p50_ms": 1632.5,
-    "p95_ms": 2920.9
+    "p50_ms": 1806.2,
+    "p95_ms": 4522.7
   }
 }
