@@ -35,7 +35,7 @@ def capture(path=MANIFEST):
             packages[package] = None
     data = {"files": tracked_sources(), "models": json.loads((ROOT / "configs/model_revisions.json").read_text()),
             "python": sys.version.split()[0], "platform": platform.platform(),
-            "packages": packages, "note": "Local audit environment; primary model digest and real integrated LLM run not recorded."}
+            "packages": packages, "note": "Local audit environment. Pinned model artifacts are recorded above; measured A/C results are in reports/three_versions.md."}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return data

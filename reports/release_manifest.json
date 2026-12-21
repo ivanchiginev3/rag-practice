@@ -18,12 +18,13 @@
     "evaluate.py": "b14da009b540878ccf31eaefbf3eb457e6289af11827ff3ad00d1a7b515b855a",
     "external.py": "0a7de81a9a8bed1f4fc27214e04d5aac9376a4027cd9bf25d6d52c1066eb7ae4",
     "fact_fallback.py": "373789fdaa397cd89fafb74c88bcb43a867719e25eda8fb945d10900a85a1e9f",
+    "FREEZE.md": "c3c788dd203a948191d3c1a5e74bf09ccaaff8dbca9b5d9ce6db4b2263315b04",
     "generation.py": "be5995d56295ce8f170f2f81dbabe9cf168df6f105577567d524d88121a73108",
     "grounding.py": "57622ea6382e89c3ad162d0957575ca941ca496c27bdd34e7a5ff623c4cc11fc",
     "hybrid.py": "c78983b9fce4c5378f33e4af444db6ee7bb819bfef82868c60bb90994950184a",
     "quality_audit.py": "6fdbe45da107eb18afe665f12ff6dc46174001a2d85d42b24bab4a299045964e",
-    "README.md": "7a135e8244338aede56eea89388b7ea982756ddf5cdf64b83215dcd0c51da003",
-    "release.py": "32c8dd39c68026d2f71c7f8d4c6d6141dee8f05f3e5c9209c3796914b5a58f22",
+    "README.md": "f88c4321cb7d1be83936a1abbcddd895ea77c371b2ddea9b49672a7145d9d288",
+    "release.py": "adeb4f9e87f990d354c0876704cc22f5e2b102cb57827a7ebbc4da964ca3f6d6",
     "reports/demo.jsonl": "efabd82943ed81ab7e7de7939a56f8efde8f9feeb5dcb913006a271b73ebed4d",
     "requirements-cpu.txt": "c5e7acb81b6e1f7c3e2c6e40f1a61e2855929d89f679a7b9c5be6712772616f0",
     "requirements.txt": "1de086886d46801b824722015bd385c6a0cf51cd85bcca274aa15e6c944fe188",
@@ -80,5 +81,5 @@
     "torch": "2.16.0",
     "transformers": "4.57.6"
   },
-  "note": "Local audit environment; primary model digest and real integrated LLM run not recorded."
+  "note": "Local audit environment. Pinned model artifacts are recorded above; measured A/C results are in reports/three_versions.md."
 }
