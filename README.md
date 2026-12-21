@@ -84,9 +84,16 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/index
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover
-.\.venv\Scripts\python.exe evaluate.py eval_questions_A.jsonl --strategy both --output evaluation/A
 ```
 
-Для оценки сервер должен работать с готовым индексом. Для демонстрации на подготовленном Dataset C доступен `start_demo.cmd`.
+Для оценки на Dataset A запустите сервис и выполните `POST /index` с документами этого набора. Распакуйте `eval_questions_A.jsonl` из архива `1-Вопросы-.zip` из материалов задания. Положите файл в корень проекта или укажите путь к нему первым аргументом команды.
+
+```powershell
+.\.venv\Scripts\python.exe evaluate.py .\eval_questions_A.jsonl --strategy both --output evaluation/A
+```
+
+Если сервер запущен на другом порту, добавьте `--url` с адресом сервера, например `--url http://127.0.0.1:8014`.
+
+Для демонстрации на подготовленном Dataset C доступен `start_demo.cmd`.
 
 [Результаты проверки](reports/three_versions.md) · [Сценарий демонстрации](reports/demo.md)
